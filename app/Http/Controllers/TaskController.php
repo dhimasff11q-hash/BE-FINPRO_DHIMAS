@@ -1,0 +1,222 @@
+<?php
+
+namespace App\Http\Controllers;
+
+use App\Models\Task;
+use App\Models\Project;
+use App\Models\User;
+use App\Models\Role;
+use App\Services\ActivityLogService;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Gate;
+
+class TaskController extends Controller
+{
+    /**
+     * Display a listing of the resource.
+     */
+    public function index(Request $request)
+    {
+        $user = $request->user();
+
+        if ($user->isAdmin()) {
+            $query = Task::with(['project', 'assignee.role', 'attachments.uploader']);
+
+            // Filters
+            if ($request->has('project_id')) {
+                $query->where('project_id', $request->project_id);
+            }
+            if ($request->has('assigned_to')) {
+                $query->where('assigned_to', $request->assigned_to);
+            }
+            if ($request->has('status')) {
+                $query->where('status', $request->status);
+            }
+            if ($request->has('category')) {
+                $query->where('category', $request->category);
+            }
+
+            return response()->json($query->latest()->get());
+        }
+
+        // Worker: only assigned tasks
+        return response()->json(
+            $user->tasks()->with(['project', 'assignee.role', 'attachments.uploader'])->latest()->get()
+        );
+    }
+
+    /**
+     * Store a newly created resource in storage.
+     */
+    public function store(Request $request)
+    {
+        Gate::authorize('create', Task::class);
+
+        $request->validate([
+            'project_id' => 'required|exists:projects,id',
+            'assigned_to' => 'required|exists:users,id',
+            'title' => 'required|string|max:255',
+            'description' => 'nullable|string',
+            'deadline' => 'required|date',
+            'category' => 'required|in:carousel,video,mirror,tiktok,instagram,story',
+            'priority' => 'required|in:low,medium,high,urgent',
+            'has_voiceover' => 'boolean',
+            'reference_link' => 'nullable|url',
+            'caption' => 'nullable|string',
+        ]);
+
+        // Validate that assigned_to is a worker and is assigned to the project
+        $project = Project::findOrFail($request->project_id);
+        $isAssigned = $project->workers()->where('users.id', $request->assigned_to)->exists();
+        if (!$isAssigned) {
+            return response()->json([
+                'message' => 'User yang ditunjuk harus merupakan worker yang terdaftar pada proyek ini.'
+            ], 422);
+        }
+
+        $task = Task::create([
+            'project_id' => $request->project_id,
+            'assigned_to' => $request->assigned_to,
+            'title' => $request->title,
+            'description' => $request->description,
+            'deadline' => $request->deadline,
+            'category' => $request->category,
+            'priority' => $request->priority,
+            'has_voiceover' => $request->has_voiceover ?? false,
+            'reference_link' => $request->reference_link,
+            'caption' => $request->caption,
+            'progress_percentage' => 0,
+            'status' => 'not_started',
+        ]);
+
+        ActivityLogService::log(
+            'task.created',
+            Task::class,
+            $task->id,
+            null,
+            $task->toArray()
+        );
+
+        return response()->json([
+            'message' => 'Tugas berhasil dibuat.',
+            'task' => $task->load(['project', 'assignee'])
+        ], 201);
+    }
+
+    /**
+     * Display the specified resource.
+     */
+    public function show(Task $task)
+    {
+        Gate::authorize('view', $task);
+
+        return response()->json($task->load(['project', 'assignee.role', 'attachments.uploader']));
+    }
+
+    /**
+     * Update the specified resource in storage.
+     */
+    public function update(Request $request, Task $task)
+    {
+        $user = $request->user();
+        $oldValues = $task->toArray();
+
+        if ($user->isAdmin()) {
+            $request->validate([
+                'title' => 'required|string|max:255',
+                'description' => 'nullable|string',
+                'assigned_to' => 'required|exists:users,id',
+                'deadline' => 'required|date',
+                'category' => 'required|in:carousel,video,mirror,tiktok,instagram,story',
+                'priority' => 'required|in:low,medium,high,urgent',
+                'has_voiceover' => 'boolean',
+                'reference_link' => 'nullable|url',
+                'caption' => 'nullable|string',
+                'progress_percentage' => 'required|integer|between:0,100',
+                'status' => 'required|in:not_started,in_progress,completed',
+            ]);
+
+            // Validate assignee is in project
+            $project = $task->project;
+            $isAssigned = $project->workers()->where('users.id', $request->assigned_to)->exists();
+            if (!$isAssigned) {
+                return response()->json([
+                    'message' => 'User yang ditunjuk harus merupakan worker yang terdaftar pada proyek ini.'
+                ], 422);
+            }
+
+            $updateData = $request->all();
+            
+            // Sync status and progress percentage
+            if ($request->progress_percentage == 100) {
+                $updateData['status'] = 'completed';
+            } elseif ($request->status == 'completed') {
+                $updateData['progress_percentage'] = 100;
+            }
+
+            $task->update($updateData);
+
+        } else {
+            // Worker update path (Progress & content reference only)
+            Gate::authorize('updateProgress', $task);
+
+            $request->validate([
+                'status' => 'required|in:not_started,in_progress,completed',
+                'progress_percentage' => 'required|integer|between:0,100',
+                'reference_link' => 'nullable|url',
+                'caption' => 'nullable|string',
+            ]);
+
+            $updateData = [
+                'status' => $request->status,
+                'progress_percentage' => $request->progress_percentage,
+                'reference_link' => $request->reference_link,
+                'caption' => $request->caption,
+            ];
+
+            // Sync status and progress percentage
+            if ($request->progress_percentage == 100) {
+                $updateData['status'] = 'completed';
+            } elseif ($request->status == 'completed') {
+                $updateData['progress_percentage'] = 100;
+            }
+
+            $task->update($updateData);
+        }
+
+        ActivityLogService::log(
+            'task.updated',
+            Task::class,
+            $task->id,
+            $oldValues,
+            $task->toArray()
+        );
+
+        return response()->json([
+            'message' => 'Tugas berhasil diperbarui.',
+            'task' => $task->load(['project', 'assignee'])
+        ]);
+    }
+
+    /**
+     * Remove the specified resource from storage.
+     */
+    public function destroy(Task $task)
+    {
+        Gate::authorize('delete', $task);
+
+        $oldValues = $task->toArray();
+        $task->delete();
+
+        ActivityLogService::log(
+            'task.deleted',
+            Task::class,
+            $task->id,
+            $oldValues
+        );
+
+        return response()->json([
+            'message' => 'Tugas berhasil dihapus.'
+        ]);
+    }
+}
