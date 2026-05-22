@@ -65,13 +65,27 @@ class TaskController extends Controller
             'caption' => 'nullable|string',
         ]);
 
-        // Validate that assigned_to is a worker and is assigned to the project
+        // Validate that assigned_to is a worker and assign them to the project automatically if not already assigned
         $project = Project::findOrFail($request->project_id);
-        $isAssigned = $project->workers()->where('users.id', $request->assigned_to)->exists();
-        if (!$isAssigned) {
+        $assignee = User::findOrFail($request->assigned_to);
+
+        if (!$assignee->isWorker()) {
             return response()->json([
-                'message' => 'User yang ditunjuk harus merupakan worker yang terdaftar pada proyek ini.'
+                'message' => 'User yang ditunjuk harus merupakan seorang worker.'
             ], 422);
+        }
+
+        $isAssigned = $project->workers()->where('users.id', $assignee->id)->exists();
+        if (!$isAssigned) {
+            $project->workers()->attach($assignee->id, ['assigned_at' => now()]);
+            
+            ActivityLogService::log(
+                'project.workers_assigned',
+                Project::class,
+                $project->id,
+                null,
+                ['worker_id' => $assignee->id]
+            );
         }
 
         $task = Task::create([
@@ -136,13 +150,27 @@ class TaskController extends Controller
                 'status' => 'required|in:not_started,in_progress,completed',
             ]);
 
-            // Validate assignee is in project
+            // Validate that assigned_to is a worker and assign them to the project automatically if not already assigned
             $project = $task->project;
-            $isAssigned = $project->workers()->where('users.id', $request->assigned_to)->exists();
-            if (!$isAssigned) {
+            $assignee = User::findOrFail($request->assigned_to);
+
+            if (!$assignee->isWorker()) {
                 return response()->json([
-                    'message' => 'User yang ditunjuk harus merupakan worker yang terdaftar pada proyek ini.'
+                    'message' => 'User yang ditunjuk harus merupakan seorang worker.'
                 ], 422);
+            }
+
+            $isAssigned = $project->workers()->where('users.id', $assignee->id)->exists();
+            if (!$isAssigned) {
+                $project->workers()->attach($assignee->id, ['assigned_at' => now()]);
+                
+                ActivityLogService::log(
+                    'project.workers_assigned',
+                    Project::class,
+                    $project->id,
+                    null,
+                    ['worker_id' => $assignee->id]
+                );
             }
 
             $updateData = $request->all();

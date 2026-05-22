@@ -19,6 +19,7 @@ use App\Http\Controllers\ActivityLogController;
 
 // Public Authentication Route
 Route::post('/login', [AuthController::class, 'login']);
+Route::post('/register', [AuthController::class, 'registerPublic']);
 
 // Authenticated Routes
 Route::middleware('auth:sanctum')->group(function () {

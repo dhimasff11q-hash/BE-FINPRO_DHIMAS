@@ -126,4 +126,49 @@ class AuthController extends Controller
             'user' => $user->load('role')
         ], 201);
     }
+
+    /**
+     * Register a new user publicly and return token (Worker by default).
+     */
+    public function registerPublic(Request $request)
+    {
+        $request->validate([
+            'name' => 'required|string|max:255',
+            'email' => 'required|string|email|max:255|unique:users',
+            'password' => 'required|string|min:8',
+        ]);
+
+        $workerRole = Role::where('name', Role::WORKER)->first();
+        if (!$workerRole) {
+            return response()->json([
+                'message' => 'Role worker tidak ditemukan.'
+            ], 500);
+        }
+
+        $user = User::create([
+            'name' => $request->name,
+            'email' => $request->email,
+            'password' => Hash::make($request->password),
+            'role_id' => $workerRole->id,
+            'is_active' => true,
+        ]);
+
+        // Generate Sanctum token for immediate login
+        $token = $user->createToken('auth_token')->plainTextToken;
+
+        // Log registration
+        ActivityLogService::log(
+            'auth.register',
+            User::class,
+            $user->id,
+            null,
+            ['name' => $user->name, 'email' => $user->email, 'role_id' => $user->role_id]
+        );
+
+        return response()->json([
+            'access_token' => $token,
+            'token_type' => 'Bearer',
+            'user' => $user->load('role'),
+        ], 201);
+    }
 }

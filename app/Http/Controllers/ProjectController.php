@@ -22,14 +22,16 @@ class ProjectController extends Controller
             $query = Project::withCount('workers');
             
             // Optional filter by status_checking
-            if ($request->has('status_checking')) {
+            if ($request->filled('status_checking')) {
                 $query->where('status_checking', $request->status_checking);
             }
             
             // Search
             if ($request->filled('search')) {
-                $query->where('name', 'like', '%' . $request->search . '%')
+                $query->where(function ($q) use ($request) {
+                    $q->where('name', 'like', '%' . $request->search . '%')
                       ->orWhere('client_name', 'like', '%' . $request->search . '%');
+                });
             }
 
             return response()->json($query->latest()->get());
