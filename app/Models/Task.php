@@ -24,7 +24,9 @@ class Task extends Model
         'has_voiceover',
         'reference_link',
         'caption',
-        'progress_percentage'
+        'progress_percentage',
+        'status_checking',
+        'revision_detail'
     ];
 
     protected $casts = [

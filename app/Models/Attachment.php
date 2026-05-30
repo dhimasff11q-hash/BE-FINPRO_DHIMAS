@@ -20,6 +20,13 @@ class Attachment extends Model
         'mime_type'
     ];
 
+    protected $appends = ['file_url'];
+
+    public function getFileUrlAttribute(): string
+    {
+        return asset('storage/' . $this->file_path);
+    }
+
     const UPDATED_AT = null;
 
     public function task(): BelongsTo

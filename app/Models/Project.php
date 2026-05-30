@@ -17,7 +17,8 @@ class Project extends Model
         'client_name',
         'status_checking',
         'start_date',
-        'end_date'
+        'end_date',
+        'reference_link'
     ];
 
     protected $casts = [

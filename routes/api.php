@@ -47,6 +47,7 @@ Route::middleware('auth:sanctum')->group(function () {
     // Invoice Routes (Worker can view own, Admin can manage)
     Route::get('/invoices', [InvoiceController::class, 'index']);
     Route::get('/invoices/{invoice}', [InvoiceController::class, 'show']);
+    Route::post('/invoices', [InvoiceController::class, 'store']);
 
     // Feedback Routes (Shared)
     Route::get('/feedbacks', [FeedbackController::class, 'index']);
@@ -79,7 +80,6 @@ Route::middleware('auth:sanctum')->group(function () {
         
         // Invoice Management CRUD & File Upload
         Route::post('/invoices/calculate', [InvoiceController::class, 'calculatePending']);
-        Route::post('/invoices', [InvoiceController::class, 'store']);
         Route::post('/invoices/{invoice}/upload', [InvoiceController::class, 'uploadPDF']);
         Route::put('/invoices/{invoice}/status', [InvoiceController::class, 'updateStatus']);
         Route::delete('/invoices/{invoice}', [InvoiceController::class, 'destroy']);

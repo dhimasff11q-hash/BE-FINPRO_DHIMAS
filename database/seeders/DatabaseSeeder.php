@@ -25,7 +25,7 @@ class DatabaseSeeder extends Seeder
             'role_id' => $adminRole->id,
             'name' => 'Admin SIFcreative',
             'email' => 'admin@sifcreative.com',
-            'password' => Hash::make('password'),
+            'password' => Hash::make('12345678'),
             'is_active' => true,
         ]);
 
@@ -33,7 +33,7 @@ class DatabaseSeeder extends Seeder
             'role_id' => $workerRole->id,
             'name' => 'Worker Creative 1',
             'email' => 'worker1@sifcreative.com',
-            'password' => Hash::make('password'),
+            'password' => Hash::make('12345678'),
             'is_active' => true,
         ]);
 
@@ -41,7 +41,7 @@ class DatabaseSeeder extends Seeder
             'role_id' => $workerRole->id,
             'name' => 'Worker Creative 2',
             'email' => 'worker2@sifcreative.com',
-            'password' => Hash::make('password'),
+            'password' => Hash::make('12345678'),
             'is_active' => true,
         ]);
 

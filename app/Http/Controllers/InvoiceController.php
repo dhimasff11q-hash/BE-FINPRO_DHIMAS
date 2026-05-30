@@ -79,6 +79,11 @@ class InvoiceController extends Controller
             'project_id' => 'required|exists:projects,id',
         ]);
 
+        $user = $request->user();
+        if (!$user->isAdmin() && (int)$request->worker_id !== $user->id) {
+            return response()->json(['message' => 'Unauthorized. Workers can only generate invoices for themselves.'], 403);
+        }
+
         try {
             $invoice = $this->invoiceService->generateDraft($request->worker_id, $request->project_id);
 

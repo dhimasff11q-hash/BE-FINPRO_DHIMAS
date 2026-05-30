@@ -19,7 +19,7 @@ class ProjectController extends Controller
         $user = $request->user();
 
         if ($user->isAdmin()) {
-            $query = Project::withCount('workers');
+            $query = Project::with(['workers', 'tasks.assignee', 'tasks.attachments.uploader'])->withCount('workers');
             
             // Optional filter by status_checking
             if ($request->filled('status_checking')) {
@@ -34,11 +34,21 @@ class ProjectController extends Controller
                 });
             }
 
+            if ($request->query('paginate') === 'true') {
+                return response()->json($query->latest()->paginate(10));
+            }
+
             return response()->json($query->latest()->get());
         }
 
         // Worker: only assigned projects
-        return response()->json($user->projects()->withCount('workers')->latest()->get());
+        $query = $user->projects()->with(['workers', 'tasks.assignee', 'tasks.attachments.uploader'])->withCount('workers');
+
+        if ($request->query('paginate') === 'true') {
+            return response()->json($query->latest()->paginate(10));
+        }
+
+        return response()->json($query->latest()->get());
     }
 
     /**
@@ -53,6 +63,7 @@ class ProjectController extends Controller
             'client_name' => 'required|string|max:255',
             'start_date' => 'required|date',
             'end_date' => 'required|date|after_or_equal:start_date',
+            'reference_link' => 'nullable|string|max:1000',
         ]);
 
         $project = Project::create($validated);
@@ -101,6 +112,7 @@ class ProjectController extends Controller
             'start_date' => 'required|date',
             'end_date' => 'required|date|after_or_equal:start_date',
             'status_checking' => 'required|in:pending,acc,not_acc',
+            'reference_link' => 'nullable|string|max:1000',
         ]);
 
         $oldValues = $project->toArray();

@@ -32,7 +32,7 @@ class InvoicePolicy
      */
     public function create(User $user): bool
     {
-        return $user->isAdmin();
+        return true;
     }
 
     /**

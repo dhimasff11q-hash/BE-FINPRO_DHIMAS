@@ -63,6 +63,8 @@ class TaskController extends Controller
             'has_voiceover' => 'boolean',
             'reference_link' => 'nullable|url',
             'caption' => 'nullable|string',
+            'status_checking' => 'nullable|string',
+            'revision_detail' => 'nullable|string',
         ]);
 
         // Validate that assigned_to is a worker and assign them to the project automatically if not already assigned
@@ -101,6 +103,8 @@ class TaskController extends Controller
             'caption' => $request->caption,
             'progress_percentage' => 0,
             'status' => 'not_started',
+            'status_checking' => $request->status_checking,
+            'revision_detail' => $request->revision_detail,
         ]);
 
         ActivityLogService::log(
@@ -137,48 +141,52 @@ class TaskController extends Controller
 
         if ($user->isAdmin()) {
             $request->validate([
-                'title' => 'required|string|max:255',
+                'title' => 'sometimes|required|string|max:255',
                 'description' => 'nullable|string',
-                'assigned_to' => 'required|exists:users,id',
-                'deadline' => 'required|date',
-                'category' => 'required|in:carousel,video,mirror,tiktok,instagram,story',
-                'priority' => 'required|in:low,medium,high,urgent',
+                'assigned_to' => 'sometimes|required|exists:users,id',
+                'deadline' => 'sometimes|required|date',
+                'category' => 'sometimes|required|in:carousel,video,mirror,tiktok,instagram,story',
+                'priority' => 'sometimes|required|in:low,medium,high,urgent',
                 'has_voiceover' => 'boolean',
                 'reference_link' => 'nullable|url',
                 'caption' => 'nullable|string',
-                'progress_percentage' => 'required|integer|between:0,100',
-                'status' => 'required|in:not_started,in_progress,completed',
+                'progress_percentage' => 'sometimes|required|integer|between:0,100',
+                'status' => 'sometimes|required|in:not_started,in_progress,completed',
+                'status_checking' => 'nullable|string',
+                'revision_detail' => 'nullable|string',
             ]);
 
             // Validate that assigned_to is a worker and assign them to the project automatically if not already assigned
-            $project = $task->project;
-            $assignee = User::findOrFail($request->assigned_to);
+            if ($request->has('assigned_to')) {
+                $project = $task->project;
+                $assignee = User::findOrFail($request->assigned_to);
 
-            if (!$assignee->isWorker()) {
-                return response()->json([
-                    'message' => 'User yang ditunjuk harus merupakan seorang worker.'
-                ], 422);
-            }
+                if (!$assignee->isWorker()) {
+                    return response()->json([
+                        'message' => 'User yang ditunjuk harus merupakan seorang worker.'
+                    ], 422);
+                }
 
-            $isAssigned = $project->workers()->where('users.id', $assignee->id)->exists();
-            if (!$isAssigned) {
-                $project->workers()->attach($assignee->id, ['assigned_at' => now()]);
-                
-                ActivityLogService::log(
-                    'project.workers_assigned',
-                    Project::class,
-                    $project->id,
-                    null,
-                    ['worker_id' => $assignee->id]
-                );
+                $isAssigned = $project->workers()->where('users.id', $assignee->id)->exists();
+                if (!$isAssigned) {
+                    $project->workers()->attach($assignee->id, ['assigned_at' => now()]);
+                    
+                    ActivityLogService::log(
+                        'project.workers_assigned',
+                        Project::class,
+                        $project->id,
+                        null,
+                        ['worker_id' => $assignee->id]
+                    );
+                }
             }
 
             $updateData = $request->all();
             
             // Sync status and progress percentage
-            if ($request->progress_percentage == 100) {
+            if ($request->has('progress_percentage') && $request->progress_percentage == 100) {
                 $updateData['status'] = 'completed';
-            } elseif ($request->status == 'completed') {
+            } elseif ($request->has('status') && $request->status == 'completed') {
                 $updateData['progress_percentage'] = 100;
             }
 
@@ -189,23 +197,18 @@ class TaskController extends Controller
             Gate::authorize('updateProgress', $task);
 
             $request->validate([
-                'status' => 'required|in:not_started,in_progress,completed',
-                'progress_percentage' => 'required|integer|between:0,100',
+                'status' => 'sometimes|required|in:not_started,in_progress,completed',
+                'progress_percentage' => 'sometimes|required|integer|between:0,100',
                 'reference_link' => 'nullable|url',
                 'caption' => 'nullable|string',
             ]);
 
-            $updateData = [
-                'status' => $request->status,
-                'progress_percentage' => $request->progress_percentage,
-                'reference_link' => $request->reference_link,
-                'caption' => $request->caption,
-            ];
+            $updateData = $request->only(['status', 'progress_percentage', 'reference_link', 'caption']);
 
             // Sync status and progress percentage
-            if ($request->progress_percentage == 100) {
+            if (isset($updateData['progress_percentage']) && $updateData['progress_percentage'] == 100) {
                 $updateData['status'] = 'completed';
-            } elseif ($request->status == 'completed') {
+            } elseif (isset($updateData['status']) && $updateData['status'] == 'completed') {
                 $updateData['progress_percentage'] = 100;
             }
 
